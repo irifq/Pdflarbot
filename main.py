@@ -38,6 +38,18 @@ class AdminBookState(StatesGroup):
     waiting_for_caption = State()
 
 
+def is_admin_username(username: str | None) -> bool:
+    return bool(username and username.lower() in ADMIN_USERNAMES)
+
+
+def is_admin_message(message: types.Message) -> bool:
+    return is_admin_username(message.from_user.username if message.from_user else None)
+
+
+def is_admin_callback(callback: types.CallbackQuery) -> bool:
+    return is_admin_username(callback.from_user.username if callback.from_user else None)
+
+
 def transliterate(text: str) -> str:
     latin = (
         "sh", "ch", "g'", "o'", "ya", "yu", "ye", "yo",
@@ -81,9 +93,20 @@ async def check_subscription(user_id: int) -> bool:
         return False
 
 
-def is_admin_user(message: types.Message) -> bool:
-    username = message.from_user.username
-    return bool(username and username.lower() in ADMIN_USERNAMES)
+# --- VAQTINCHALIK TEXNIK ISHLAR: ADMIN BO'LMAGANLAR UCHUN ---
+@dp.message(~F.from_user)
+async def unknown_sender_message(message: types.Message):
+    await message.answer("<b>⚠️ Bot vaqtincha ishlamayapti.</b>", parse_mode="HTML")
+
+
+@dp.message(lambda msg: not is_admin_message(msg))
+async def maintenance_message(message: types.Message):
+    await message.answer("<b>⚠️ Bot vaqtincha ishlamayapti.</b>", parse_mode="HTML")
+
+
+@dp.callback_query(lambda cb: not is_admin_callback(cb))
+async def maintenance_callback(callback: types.CallbackQuery):
+    await callback.answer("Bot vaqtincha ishlamayapti.", show_alert=True)
 
 
 @dp.message(Command("start"))
@@ -113,7 +136,7 @@ async def start_handler(message: types.Message):
 
 @dp.message(Command("users"))
 async def users_list_handler(message: types.Message):
-    if not is_admin_user(message):
+    if not is_admin_message(message):
         return
 
     if not users_db:
@@ -136,7 +159,7 @@ async def users_list_handler(message: types.Message):
 
 @dp.message(Command("view"))
 async def view_user_history(message: types.Message):
-    if not is_admin_user(message):
+    if not is_admin_message(message):
         return
 
     parts = message.text.split(maxsplit=1)
@@ -183,7 +206,7 @@ async def view_user_history(message: types.Message):
 
 @dp.message(Command("text"))
 async def send_text_to_user(message: types.Message):
-    if not is_admin_user(message):
+    if not is_admin_message(message):
         return
 
     parts = message.text.split(maxsplit=2)
@@ -226,7 +249,7 @@ async def send_text_to_user(message: types.Message):
 @dp.message(Command("delete"))
 async def delete_book_handler(message: types.Message):
     global books_db
-    if not is_admin_user(message):
+    if not is_admin_message(message):
         return
 
     parts = message.text.split(maxsplit=1)
@@ -249,7 +272,7 @@ async def delete_book_handler(message: types.Message):
 
 @dp.message(Command("stat"))
 async def stat_handler(message: types.Message):
-    if not is_admin_user(message):
+    if not is_admin_message(message):
         return
 
     stat_text = (
@@ -263,7 +286,7 @@ async def stat_handler(message: types.Message):
 
 @dp.message(Command("rename"))
 async def rename_book_handler(message: types.Message):
-    if not is_admin_user(message):
+    if not is_admin_message(message):
         return
 
     parts = message.text.split(maxsplit=2)
@@ -343,8 +366,8 @@ async def send_selected_book(callback: types.CallbackQuery):
 
 @dp.message(F.document)
 async def handle_documents(message: types.Message, state: FSMContext):
-    if not is_admin_user(message):
-        await message.answer("❌ Kechirasiz, bu botga faqat adminlar fayl yuborishi mumkin.")
+    if not is_admin_message(message):
+        await message.answer("<b>⚠️ Bot vaqtincha ishlamayapti.</b>", parse_mode="HTML")
         return
 
     document = message.document
@@ -414,7 +437,7 @@ async def save_book_with_caption(message: types.Message, state: FSMContext):
 @dp.message(F.text)
 async def search_book_handler(message: types.Message):
     user_id = message.from_user.id
-    is_admin = is_admin_user(message)
+    is_admin = is_admin_message(message)
 
     users_db[str(user_id)] = {
         "name": message.from_user.full_name,
